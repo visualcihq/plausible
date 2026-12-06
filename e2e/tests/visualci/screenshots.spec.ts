@@ -87,6 +87,8 @@ async function addRule(page: Page, shield: string, value: string) {
   await modal.getByText(`Create "${value}"`).click()
   await modal.getByRole('button', { name: /^Add/ }).click()
   await expect(page.locator('table')).toContainText(value.slice(0, 20), { timeout: 15_000 })
+  // Rules are listed newest first by inserted_at (whole seconds): keep their order stable.
+  await page.waitForTimeout(1100)
 }
 
 test.describe.configure({ mode: 'serial' })
