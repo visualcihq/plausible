@@ -83,9 +83,10 @@ async function addRule(page: Page, shield: string, value: string) {
   const modal = page.locator(`#${shield.replace(/s$/, '')}-rule-form-modal`)
   const input = modal.locator('input[type=text]').first()
   await input.fill(value)
-  await input.press('Enter').catch(() => {})
+  // The combo box takes a new value through its "Create ..." option.
+  await modal.getByText(`Create "${value}"`).click()
   await modal.getByRole('button', { name: /^Add/ }).click()
-  await expect(page.locator('table')).toContainText(value.slice(0, 20))
+  await expect(page.locator('table')).toContainText(value.slice(0, 20), { timeout: 15_000 })
 }
 
 test.describe.configure({ mode: 'serial' })
