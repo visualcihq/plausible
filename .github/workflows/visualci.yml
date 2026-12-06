@@ -1,0 +1,104 @@
+# Takes screenshots of the dashboard and settings screens with the e2e
+# harness (e2e/tests/visualci) and sends them to VisualCI, which compares each
+# with the approved one and shows what changed for review.
+name: VisualCI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CACHE_VERSION: v20
+  PERSISTENT_CACHE_DIR: cached
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MIX_ENV: e2e_test
+      BASE_URL: "http://localhost:8111"
+    services:
+      postgres:
+        image: "postgres:18"
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_PASSWORD: postgres
+      clickhouse:
+        image: clickhouse/clickhouse-server:25.11.5.8-alpine
+        ports:
+          - 8123:8123
+        env:
+          CLICKHOUSE_SKIP_USER_SETUP: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - uses: marocchino/tool-versions-action@4219f2e6bfdb4cce482b78f71ad9663e64f4d247 # v2.0.0
+        id: versions
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: ${{ steps.versions.outputs.elixir }}
+          otp-version: ${{ steps.versions.outputs.erlang }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.versions.outputs.nodejs }}
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+            assets/node_modules
+            tracker/node_modules
+            priv/tracker/js
+            priv/tracker/installation_support
+            ${{ env.PERSISTENT_CACHE_DIR }}
+          key: visualci-${{ env.MIX_ENV }}-${{ env.CACHE_VERSION }}-${{ hashFiles('**/mix.lock') }}
+          restore-keys: |
+            visualci-${{ env.MIX_ENV }}-${{ env.CACHE_VERSION }}-
+
+      - run: npm install --prefix ./tracker
+      - run: npm run deploy --prefix ./tracker
+      - run: mix deps.get --only $MIX_ENV
+      - run: mix compile
+      - run: npm install --prefix ./assets
+      - run: mix assets.deploy
+      - name: Wait for Postgres and ClickHouse
+        run: |
+          timeout 120 bash -c 'until docker exec ${{ job.services.postgres.id }} pg_isready -h 127.0.0.1 -U postgres -q; do sleep 0.5; done'
+          timeout 120 bash -c 'until curl -sf http://127.0.0.1:8123/ping > /dev/null; do sleep 0.5; done'
+      - run: mix do ecto.create, ecto.migrate
+      - run: mix download_country_database
+      - run: mix run -e "Tzdata.ReleaseUpdater.poll_for_update"
+
+      - run: npm --prefix ./e2e ci
+      - working-directory: ./e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: Take the screenshots
+        env:
+          VISUALCI_OUT: ${{ github.workspace }}/visualci-out
+        run: npm --prefix ./e2e test -- tests/visualci --retries=0 --workers=1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visualci-out
+          path: visualci-out
+
+      - uses: DocSpring/visualci/clients/github-action@v0.2.32
+        if: always()
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out --platform chromium-linux --threshold 0.1
