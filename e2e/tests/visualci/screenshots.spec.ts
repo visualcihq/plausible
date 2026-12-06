@@ -71,7 +71,7 @@ async function steady(page: Page) {
     }
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      n.textContent = n.textContent!.replace(/\b[\w-]{6}\*{26}/, 'abc123**************************')
+      n.textContent = n.textContent!.replace(/[\w-]{6}\s*\*{26}/, 'abc123 **************************')
     }
   })
 }
