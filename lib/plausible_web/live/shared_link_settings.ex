@@ -118,9 +118,9 @@ defmodule PlausibleWeb.Live.SharedLinkSettings do
                 <.th invisible>Actions</.th>
               </:thead>
               <:tbody :let={link}>
-                <.td hide_on_mobile max_width="max-w-sm">
+                <.td truncate hide_on_mobile>
                   <div class="flex items-center">
-                    <span class="truncate" title={link.name}>{link.name}</span>
+                    {link.name}
                     <.tooltip
                       :if={Plausible.Site.SharedLink.password_protected?(link)}
                       enabled?={true}

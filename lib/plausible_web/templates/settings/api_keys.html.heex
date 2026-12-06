@@ -49,12 +49,14 @@
         </:thead>
 
         <:tbody :let={api_key}>
-          <.td text={api_key.name} max_width="max-w-40" />
+          <.td truncate max_width="max-w-40">
+            {api_key.name}
+          </.td>
           <.td hide_on_mobile>
             {api_key.key_prefix}
             {String.duplicate("*", 32 - 6)}
           </.td>
-          <.td :if={ee?()} hide_on_mobile>
+          <.td :if={ee?()}>
             <span :if={api_key.type == "stats_api"}>Stats API</span>
             <span :if={api_key.type == "sites_api"}>Sites API</span>
           </.td>
