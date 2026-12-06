@@ -111,9 +111,11 @@ for (const size of SIZES) {
   for (const scheme of SCHEMES) {
     test(`screens at ${size.width}px, ${scheme}`, async ({ page }) => {
       test.setTimeout(120_000)
+      // Log in at desktop width: the phone layout hides the account button login() waits for.
+      await page.setViewportSize(SIZES[0]!)
+      await login({ page, user: USER })
       await page.setViewportSize(size)
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
-      await login({ page, user: USER })
       for (const screen of SCREENS) {
         await page.goto(screen.path, { waitUntil: 'commit' })
         await page.locator(screen.ready).first().waitFor()
